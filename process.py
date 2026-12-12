@@ -726,6 +726,7 @@ def draw_design_space(file, mark, other, field, const, color, limit, bound, opti
     axe.axis('off')
     val1 = [["%6.0f"%12000., uni_[0]], ["%5.2f"%135.4, uni_[1]], ["%6.0f"%70000., uni[field]]]
     rowlabel = [name[0], name[1], field]
+
     for j in range(len(other)):
         val1.append(["%6.0f"%70000., uni[other[j]]])
         rowlabel.append(other[j])
@@ -738,6 +739,7 @@ def draw_design_space(file, mark, other, field, const, color, limit, bound, opti
 
     for k,cell in the_table._cells.items():
         cell.set_edgecolor("silver")
+        
 
     cst_uni = [uni[c] for c in const]
 
@@ -756,10 +758,11 @@ def draw_design_space(file, mark, other, field, const, color, limit, bound, opti
         cell.set_edgecolor("silver")
 
     the_table[0,0].get_text().set_text("%6.0f" % res[0])
+    print("%6.0f" % res[0])#LA pousee EST LAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
     the_table[1,0].get_text().set_text("%5.2f" % res[1])
-
+    print("%5.2f" % res[1])
     value = np.asarray(F[field](res[0], res[1])).squeeze()
-
+    print(value)
     if value.ndim == 0:
         the_table[2,0].get_text().set_text("%6.0f" % value.item())
     else:
@@ -800,8 +803,182 @@ def draw_design_space(file, mark, other, field, const, color, limit, bound, opti
     plt.tight_layout()
     plt.show()
 
+#FONCTION DE THICHOU
+def get_optimised_values(file, mark, other, field, const, color, limit, bound, optim_points=None):
+    # Read information
+    #------------------------------------------------------------------------------------------------------
+    dataframe = np.genfromtxt(file, dtype=str, delimiter=";")
+    #data_frame = pandas.read_csv(file, delimiter = ";",skipinitialspace=True, header=None)
 
+    # Create figure
+    #------------------------------------------------------------------------------------------------------
+    name = [el.strip() for el in dataframe[:,0]]     # Remove blanks
+    uni_ = [el.strip() for el in dataframe[:,1]]     # Remove blanks
+    data = dataframe[:,2:].astype('float64')           # Extract matrix of data
 
+    abs = list(set(data[0,:]))
+    abs.sort()
+    nx = len(abs)
+
+    ord = list(set(data[1,:]))
+    ord.sort()
+    ny = len(ord)
+
+    dat = {}
+    for j in range(2,len(data[:,0])):
+        dat[name[j]] = data[j,:]
+
+    uni = {}
+    for j in range(2,len(data[:,0])):
+        uni[name[j]] = uni_[j]
+
+    res = []
+    res.append(unit.convert_to(uni_[0], mark[0]))
+    res.append(unit.convert_to(uni_[1], mark[1]))
+
+    mpl.rcParams['hatch.linewidth'] = 0.3
+
+    fig, axs = plt.subplots(figsize=(7,7))
+    gs = mpl.gridspec.GridSpec(2,2, height_ratios=[3,1])
+    axs.axis("off")
+    F = {}
+    typ = 'cubic'
+
+    axe = plt.subplot(gs[0,:])
+    X, Y = np.meshgrid(abs, ord)
+    Z = dat[field].reshape(ny,nx)
+    # F[field] = interpolate.interp2d(X, Y, Z, kind=typ)
+    F[field] = interpolate.RectBivariateSpline(abs, ord, Z.T)
+    ctf = axe.contourf(X, Y, Z, cmap=mpl.cm.Greens, levels=10)
+    axins = axe.inset_axes([1.03, 0.4, 0.08, 0.6]
+                    # axe,
+                    #    width="5%",  # width = 5% of parent_bbox width
+                    #    height="60%",  # height : 50%
+                    #    loc='upper left',
+                    #    bbox_to_anchor=(1.03, 0., 1, 1),
+                    #    bbox_transform=axe.transAxes,
+                    #    borderpad=0,
+                       )
+    plt.colorbar(ctf,cax=axins)
+    axe.set_title("Criterion : "+field+" ("+uni[field]+")")
+    axe.set_xlabel(name[0]+" ("+uni_[0]+")")
+    axe.set_ylabel(name[1]+" ("+uni_[1]+")")
+
+    axe.plot(res[0],res[1],'ok',ms='10',mfc='none')             # Draw solution point
+    marker, = axe.plot(res[0],res[1],'+k',ms='10',mfc='none')     # Draw plot marker
+
+    # Build interpolator for other data
+    for j in range(0,len(other),1):
+        Z = dat[other[j]].reshape(ny,nx)
+        # F[other[j]] = interpolate.interp2d(X, Y, Z, kind=typ)
+        F[other[j]] = interpolate.RectBivariateSpline(abs, ord, Z.T)
+
+    bnd = [{"ub":1.e10,"lb":-1.e10}.get(s) for s in bound]
+
+    ctr = []
+    hdl = []
+    for j in range(0,len(const),1):
+        Z = dat[const[j]].reshape(ny,nx)
+        # F[const[j]] = interpolate.interp2d(X, Y, Z, kind=typ)
+        F[const[j]] = interpolate.RectBivariateSpline(abs, ord, Z.T)
+        ctr.append(axe.contour(X, Y, Z, levels=[limit[j]], colors=color[j]))
+        levels = [limit[j],bnd[j]]
+        levels.sort()
+        axe.contourf(X, Y, Z, levels=levels, alpha=0.,hatches=['/'])
+        h,_ = ctr[j].legend_elements()
+        hdl.append(h[0])
+
+    axe.legend(hdl,const, loc = "lower left", bbox_to_anchor=(1.02, 0.))
+
+    # Add optim points if specified -------------------------------------- MICOLAS
+    if optim_points is not None:
+        x,y = zip(*optim_points)
+        x = np.array(x)  # /10 # /10 to rescale units ... WARNING not very robust !!
+        x = unit.convert_to(uni_[0], x)
+        y = np.array(y)
+        y = unit.convert_to(uni_[1], y)
+        axe.scatter(x,y)
+        axe.quiver(x[:-1],y[:-1] , x[1:]-x[:-1], y[1:]-y[:-1], scale_units='xy',angles='xy',scale=1,color='k')
+
+    # Set introspection
+    #------------------------------------------------------------------------------------------------------
+    axe = plt.subplot(gs[1,0])
+    axe.axis('off')
+    val1 = [["%6.0f"%12000., uni_[0]], ["%5.2f"%135.4, uni_[1]], ["%6.0f"%70000., uni[field]]]
+    rowlabel = [name[0], name[1], field]
+
+    for j in range(len(other)):
+        val1.append(["%6.0f"%70000., uni[other[j]]])
+        rowlabel.append(other[j])
+
+    the_table = axe.table(cellText=val1,rowLabels=rowlabel,rowLoc='right', cellLoc='left',
+                          colWidths=[0.3,0.3], bbox=[0.1,0.,1.,1.],edges='closed')
+                          # colWidths=[0.3,0.3], bbox=[0.1,0.5,0.8,0.5],edges='closed')
+    the_table.auto_set_font_size(False)
+    the_table.set_fontsize(10)
+
+    for k,cell in the_table._cells.items():
+        cell.set_edgecolor("silver")
+        
+
+    cst_uni = [uni[c] for c in const]
+
+    val2 = np.random.random(len(const))*100.
+    val2 = ["%8.1f" %v for v in val2]
+    cst_val = ["%8.1f" %v for v in limit]
+    val2 = list(map(list, zip(*[val2,cst_val,cst_uni])))
+
+    ax3 = plt.subplot(gs[1,1])
+    ax3.axis("off")
+    the_table2 = ax3.table(cellText=val2,rowLabels=const, rowLoc='right', cellLoc='left', bbox=[0.5,0.,1.,1.])
+    the_table2.auto_set_font_size(False)
+    the_table2.set_fontsize(10)
+
+    for k,cell in the_table2._cells.items():
+        cell.set_edgecolor("silver")
+
+    the_table[0,0].get_text().set_text("%6.0f" % res[0])
+    the_table[1,0].get_text().set_text("%5.2f" % res[1])
+    value = np.asarray(F[field](res[0], res[1])).squeeze()
+    
+    MTOW = value
+    
+    if value.ndim == 0:
+        the_table[2,0].get_text().set_text("%6.0f" % value.item())
+    else:
+        raise ValueError(
+            f"F[{field}] doit retourner une valeur unique, "
+            f"mais retourne un tableau de forme {value.shape}"
+        )
+
+    for j in range(len(other)):
+        value = np.asarray(F[other[j]](res[0], res[1])).squeeze()
+        if value.ndim == 0:
+            the_table[3+j,0].get_text().set_text("%6.0f" % value.item())
+        else:
+            raise ValueError(f"F[{other[j]}] retourne un tableau : {value.shape}")
+
+    for j in range(len(const)):
+        def onclick(event):
+    #    global ix, iy
+            try:
+                ix, iy = event.xdata, event.ydata
+                the_table[0,0].get_text().set_text("%6.0f" %ix)
+                the_table[1,0].get_text().set_text("%5.2f" %iy)
+                the_table[2,0].get_text().set_text("%6.0f" %F[field](ix,iy))
+                for j in range(len(other)):
+                    the_table[3+j,0].get_text().set_text("%6.0f" %F[other[j]](ix,iy))
+                for j in range(len(const)):
+                    the_table2[j,0].get_text().set_text("%8.1f" %F[const[j]](ix,iy))
+                marker.set_xdata([ix])
+                marker.set_ydata([iy])
+                plt.draw()
+            except TypeError:
+                no_op = 0
+
+        cid = fig.canvas.mpl_connect('button_press_event', onclick)
+
+    return ("%6.0f" % res[0],"%5.2f" % res[1],MTOW)#poussee,surface,mtow
 
 
 
