@@ -38,7 +38,6 @@ agmt = Arrangement(body_type = "fuselage",           # "fuselage" or "blended"
 
 ac = Aircraft("DidierLeNAVION") 
 
-
 def get_criteria(toOptimize = 'MTOW',range = 2000.,mach = 0.75,capacity = 160,ar = 9.,gi = 0.4,bpr = 12.,tankLength = 10.):
 
     disa = 0
@@ -54,6 +53,7 @@ def get_criteria(toOptimize = 'MTOW',range = 2000.,mach = 0.75,capacity = 160,ar
                     model_config = ModelConfiguration)
 
 
+    
     ac.factory(agmt, reqs)          # Configure the object according to Arrangement, WARNING : arrangement must not be changed after this line
 
     # overwrite eventually default values for operational requirements
@@ -95,11 +95,6 @@ def get_criteria(toOptimize = 'MTOW',range = 2000.,mach = 0.75,capacity = 160,ar
 
     # Design parameters
     ac.airframe.tank.ref_length = tankLength
-
-    # Define central point for Design exploration graph
-    ac.airframe.wing.area = 111.30
-    ac.power_system.reference_thrust = unit.N_kN(107.57)
-
 
     # Evaluation process
     proc = "mda"
@@ -213,42 +208,85 @@ def sensitivity_analysis(nbTest,lowerBound,upperBound,toOptimize = 'MTOW',aircra
 #nbTest : nombre de tests
 #lowerBound et upperBound : bornes inférieures et supérieurs
 #plot : True mettra une courbe,False mettra un nuage de points
+    xlabel = ""
+    v = 0
+    if aircraftRange:
+        v+= 1
+        xlabel = "range"
+    if mach:
+        v+= 1
+        xlabel = "mach"
+    if capacity:
+        v+= 1
+        xlabel = "capacity"
+    if ar:
+        v+= 1
+        xlabel = "aspect ratio"
+    if gi:
+        v+= 1
+        xlabel = "gravimetric index"
+    if bpr:
+        v+= 1
+        xlabel = "bypass ratio"
+    if tankLength:
+        v+= 1
+        xlabel = "tank length"
 
-#Si il ne connaît pas plt mettez "import matplotlib.pyplot as plt" dans les import 
 
-    datas = []
+    datas = [[] for i in range(v)]
     valuesTested = []
     step = (upperBound-lowerBound)/nbTest
 
     print("Démarrage de l'analyse")
 
-    for i in range(nbTest):
-        print("Analyse numéro "+ str(i))
+    for i in range(nbTest+1):
+        print("Analyse numéro "+ str(i+1))
+        t = 0
         with HiddenPrints():    #ce truc me sert à masquer les prints immondes de Thierry
-            if aircraftRange:datas.append(get_criteria(toOptimize=toOptimize,range = lowerBound+i*step))
-            if mach:datas.append(get_criteria(toOptimize=toOptimize,mach = lowerBound+i*step))
-            if capacity:datas.append(get_criteria(toOptimize=toOptimize,capacity = lowerBound+i*step))
-            if ar:datas.append(get_criteria(toOptimize=toOptimize,ar = lowerBound+i*step))
-            if gi:datas.append(get_criteria(toOptimize=toOptimize,gi = lowerBound+i*step))
-            if bpr:datas.append(get_criteria(toOptimize=toOptimize,bpr = lowerBound+i*step))
-            if tankLength:datas.append(get_criteria(toOptimize=toOptimize,tankLength= lowerBound+i*step))
-            plt.close()
+            if aircraftRange:
+                datas[t].append(get_criteria(toOptimize=toOptimize,range = lowerBound+i*step))
+                t += 1
+            if mach:
+                datas[t].append(get_criteria(toOptimize=toOptimize,mach = lowerBound+i*step))
+                t += 1
+            if capacity:
+                datas[t].append(get_criteria(toOptimize=toOptimize,capacity = lowerBound+i*step))
+                t += 1
+            if ar:
+                datas[t].append(get_criteria(toOptimize=toOptimize,ar = lowerBound+i*step))
+                t += 1
+            if gi:
+                datas[t].append(get_criteria(toOptimize=toOptimize,gi = lowerBound+i*step))
+                t += 1
+            if bpr:
+                datas[t].append(get_criteria(toOptimize=toOptimize,bpr = lowerBound+i*step))
+                t += 1
+            if tankLength:
+                datas[t].append(get_criteria(toOptimize=toOptimize,tankLength= lowerBound+i*step))
+                t += 1
+            for _ in range(t):plt.close()
             valuesTested.append(lowerBound+i*step)   
     
     print("Listes des valeurs testées et du critère obtenu :")
-    for i in range(nbTest):
-        print(str(valuesTested[i])+" -> "+str(datas[i]))
-
+    
     plt.clf()
     plt.title("Critère Optimisé : "+toOptimize)
-    if plot:
-        plt.plot(valuesTested,datas)
-    else:
-        plt.scatter(valuesTested,datas)
+    plt.xlabel(xlabel)
+    plt.ylabel(toOptimize)
+    for l in datas:
+        print("Résultats : ")
+        for i in range(len(l)):
+            print(str(valuesTested[i])+" -> "+str(l[i]))
+        
+        if plot:
+            plt.plot(valuesTested,l)
+        else:
+            plt.scatter(valuesTested,l)
     #Ajouter une légende si j'ai le temps
     plt.show()
         
-    
-sensitivity_analysis(7,140,220,capacity=True)
+#résultats incohérents
+#ca marche pas d'en mettre plusieurs,il faut détecter le nombre de true et faire dans une liste 
 
 
+sensitivity_analysis(4,9.,11.,ar=True,toOptimize="FUEL")
