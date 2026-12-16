@@ -201,13 +201,13 @@ def get_criteria(toOptimize = 'MTOW',range = 2000.,mach = 0.75,capacity = 160,ar
             ac.performance.mission.nominal.fuel_total,
             ac.requirement.max_body_aspect_ratio]              # Limit values
 
-    return process.get_optimised_values(file, res, other, field, const, color, limit, bound)[2] 
+    return process.get_optimised_values(file, res, other, field, const, color, limit, bound)[2]
 
 def sensitivity_analysis(nbTest,lowerBound,upperBound,toOptimize = 'MTOW',aircraftRange = False,mach = False,capacity = False,ar = False,gi = False,bpr = False,tankLength = False,plot = True):
-#toOptimize : paramètres à optimiser sous forme de String,on peut mettre 'MTOW','FUEL','Direct_op_cost','CO2_metric'
-#nbTest : nombre de tests
-#lowerBound et upperBound : bornes inférieures et supérieurs
-#plot : True mettra une courbe,False mettra un nuage de points
+    #toOptimize : paramètres à optimiser sous forme de String,on peut mettre 'MTOW','FUEL','Direct_op_cost','CO2_metric'
+    #nbTest : nombre de tests
+    #lowerBound et upperBound : bornes inférieures et supérieurs
+    #plot : True mettra une courbe,False mettra un nuage de points
     xlabel = ""
     v = 0
     if aircraftRange:
@@ -237,7 +237,11 @@ def sensitivity_analysis(nbTest,lowerBound,upperBound,toOptimize = 'MTOW',aircra
     valuesTested = []
     step = (upperBound-lowerBound)/nbTest
 
+    min = int((nbTest+1)*18/60)
+    sec = round(((nbTest+1)*18/60 -min)*60)
+
     print("Démarrage de l'analyse")
+    print("Temps estimé : "+str(min)+" min et "+str(sec)+" secondes")
 
     for i in range(nbTest+1):
         print("Analyse numéro "+ str(i+1))
@@ -263,7 +267,7 @@ def sensitivity_analysis(nbTest,lowerBound,upperBound,toOptimize = 'MTOW',aircra
                 t += 1
             if tankLength:
                 datas[t].append(get_criteria(toOptimize=toOptimize,tankLength= lowerBound+i*step))
-                t += 1
+                t += 1    
             for _ in range(t):plt.close()
             valuesTested.append(lowerBound+i*step)   
     
@@ -277,7 +281,6 @@ def sensitivity_analysis(nbTest,lowerBound,upperBound,toOptimize = 'MTOW',aircra
         print("Résultats : ")
         for i in range(len(l)):
             print(str(valuesTested[i])+" -> "+str(l[i]))
-        
         if plot:
             plt.plot(valuesTested,l)
         else:
@@ -285,8 +288,30 @@ def sensitivity_analysis(nbTest,lowerBound,upperBound,toOptimize = 'MTOW',aircra
     #Ajouter une légende si j'ai le temps
     plt.show()
         
-#résultats incohérents
-#ca marche pas d'en mettre plusieurs,il faut détecter le nombre de true et faire dans une liste 
+def tlar_analysis(bounds,nbTests,toOptimize = "MTOW"):
+    #bounds : liste de tuples avec les bornes de capacité,distance,mach
+    #nbTests est le nombre de fois ou on va faire varier chaque paramètre donc le nombre d'essais est nbTests^3
+
+    steps = [(b[1]-b[0])/nbTests for b in bounds]
+
+    results = {}
+
+    for capacity in range(nbTests+1):
+        for distance in range(nbTests+1):
+            for mach in range(nbTests+1):
+                c = bounds[0][0]+capacity*steps[0]
+                d = bounds[1][1]+distance*steps[1]
+                m = bounds[2][2]+mach*steps[2]
+
+                results[(c,d,m)] = get_criteria(toOptimize=toOptimize,range=d,mach=m,capacity=c)
+
+    for k in results.keys():
+        print("capacité : "+str(k[0])+" range : "+str(k[1])+" mach : "+str(k[2])+" -> "+str(results[k]))
 
 
-sensitivity_analysis(4,9.,11.,ar=True,toOptimize="FUEL")
+
+
+
+
+#sensitivity_analysis(10,0.65,0.75,mach=True,toOptimize="MTOW")
+
